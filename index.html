@@ -204,6 +204,17 @@
   .drop.drag{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
 
   .ruleitem{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ruleform label{display:block;margin:0 0 6px}
+  .ruleform input,.ruleform select,.ruleform button.primary{display:block;width:100%;box-sizing:border-box;margin-bottom:14px}
+  .ruleform button.primary{margin-bottom:0}
+  .rule-hint{font-size:13px;color:var(--ink-soft);margin-top:10px;min-height:1em}
+  #rule-search{width:100%;box-sizing:border-box;margin-bottom:6px}
+  .rulerow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .rulerow .rl{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .rulerow:last-child{border-bottom:0}
+  .rulerow .kw{font-family:ui-monospace,Consolas,monospace;font-size:14px;overflow-wrap:anywhere;word-break:break-word}
+  .rulerow .to{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;color:var(--ink-faint)}
+  .rulerow button.ghost{flex:none;min-width:40px;min-height:40px}
   .ruleitem .grow{min-width:0}
   .ruleitem .ctl{display:flex;align-items:center;gap:6px;margin-left:auto}
   .ruleitem button.ghost{min-width:40px;min-height:40px}
@@ -418,13 +429,21 @@
   <section class="view" id="view-rules">
     <h2 class="title">Auto-categorise rules</h2>
     <div class="sub" style="margin-bottom:14px">When a description contains a keyword, it gets that category. First match wins.</div>
-    <div class="card pad">
-      <div class="row" style="margin-bottom:14px">
-        <input type="text" id="rule-kw" placeholder="Keyword (e.g. WOOLWORTHS)" class="grow">
-        <select id="rule-cat" class="grow"></select>
-        <button id="rule-add" class="primary">Add</button>
-        <button id="rule-recat" class="ghost">Re-run on all</button>
+    <div class="card pad ruleform">
+      <h3 style="margin-bottom:12px">Add a rule</h3>
+      <label for="rule-kw">When the description contains</label>
+      <input type="text" id="rule-kw" placeholder="e.g. WOOLWORTHS" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+      <label for="rule-cat">set the category to</label>
+      <select id="rule-cat"></select>
+      <button id="rule-add" class="primary">Add rule</button>
+      <div class="rule-hint" id="rule-hint"></div>
+    </div>
+    <div class="card pad mt">
+      <div class="between" style="margin-bottom:10px;gap:10px;flex-wrap:wrap">
+        <h3>Your rules <span class="muted" id="rule-count" style="font-weight:400"></span></h3>
+        <button id="rule-recat" class="ghost small">Apply rules to existing transactions</button>
       </div>
+      <input type="search" id="rule-search" placeholder="Search rules or categories…" autocomplete="off" autocorrect="off" spellcheck="false">
       <div id="rules-list"></div>
     </div>
   </section>
@@ -1153,12 +1172,17 @@ function renderTransactions(){
 function renderRules(){
   fillCatSelect($("#rule-cat"),false);
   const list=$("#rules-list");
-  if(!S.rules.length){list.innerHTML=`<div class="muted">No rules yet.</div>`;return;}
-  list.innerHTML=S.rules.map((r,i)=>`<div class="ruleitem">
-    <span class="mono kw">"${esc(r.kw)}"</span><span class="muted">→</span>
-    <span class="chipcat" style="background:${catColor(r.cat)}">${esc(r.cat)}</span>
-    <button class="ghost del" data-i="${i}">✕</button></div>`).join("");
-  list.querySelectorAll(".del").forEach(b=>b.onclick=()=>{S.rules.splice(+b.dataset.i,1);save();renderRules();});
+  $("#rule-count").textContent=S.rules.length?`(${S.rules.length})`:"";
+  if(!S.rules.length){list.innerHTML=`<div class="muted" style="padding-top:8px">No rules yet.</div>`;return;}
+  const q=($("#rule-search").value||"").trim().toUpperCase();
+  const shown=S.rules.map((r,i)=>({r,i})).filter(({r})=>!q||(r.kw||"").toUpperCase().includes(q)||(r.cat||"").toUpperCase().includes(q));
+  if(!shown.length){list.innerHTML=`<div class="muted" style="padding-top:8px">No rules match "${esc(q)}".</div>`;return;}
+  list.innerHTML=shown.map(({r,i})=>`<div class="rulerow">
+    <span class="rl"><span class="kw">${esc(r.kw)}</span>
+    <span class="to">→ <span class="chipcat" style="background:${catColor(r.cat)}">${esc(r.cat)}</span></span></span>
+    <button class="ghost del" data-i="${i}" title="Delete rule" aria-label="Delete rule ${esc(r.kw)}">✕</button></div>`).join("");
+  list.querySelectorAll(".del").forEach(b=>b.onclick=()=>{const r=S.rules[+b.dataset.i];S.rules.splice(+b.dataset.i,1);save();renderRules();
+    toast(`Rule "${r.kw}" deleted`,"Undo",()=>{S.rules.splice(+b.dataset.i,0,r);save();renderRules();toast("Rule restored");});});
 }
 
 /* ---------- settings ---------- */
@@ -1780,8 +1804,23 @@ const drop=$("#drop");
 ["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("drag");}));
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("drag");}));
 drop.addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
+// transactions a keyword would sort that are still waiting for a category
+const ruleMatches=kw=>{const k=kw.toUpperCase();return S.transactions.filter(t=>!t.manual&&t.cat==="Uncategorised"&&(t.desc||"").toUpperCase().includes(k));};
+function ruleHint(){const kw=$("#rule-kw").value.trim(),h=$("#rule-hint");
+  if(!kw){h.textContent="";return;}
+  const dup=S.rules.find(r=>(r.kw||"").toUpperCase()===kw.toUpperCase());
+  if(dup){h.textContent=`You already have this keyword → ${dup.cat}. Adding it again replaces that.`;return;}
+  const n=ruleMatches(kw).length;h.textContent=n?`Matches ${n} uncategorised transaction${n!==1?"s":""}.`:"No uncategorised transactions match yet.";}
+$("#rule-kw").addEventListener("input",ruleHint);
 $("#rule-add").onclick=()=>{const kw=$("#rule-kw").value.trim();const cat=$("#rule-cat").value;
-  if(!kw)return;S.rules.unshift({kw,cat});$("#rule-kw").value="";save();renderRules();toast("Rule added");};
+  if(!kw){toast("Type a keyword first.");$("#rule-kw").focus();return;}
+  S.rules=S.rules.filter(r=>(r.kw||"").toUpperCase()!==kw.toUpperCase());
+  S.rules.unshift({kw,cat});$("#rule-kw").value="";$("#rule-search").value="";save();renderRules();ruleHint();
+  const m=ruleMatches(kw);
+  if(!m.length){toast(`Saved ✓ Rule "${kw}" → ${cat}`);return;}
+  toast(`Saved ✓ Rule "${kw}" → ${cat}. ${m.length} uncategorised match.`,"Apply now",()=>{
+    m.forEach(t=>{t.cat=cat;});save();renderAll();toast(`${m.length} transaction${m.length!==1?"s":""} set to ${cat}`);});};
+$("#rule-search").addEventListener("input",renderRules);
 $("#rule-recat").onclick=()=>{let n=0;S.transactions.forEach(t=>{if(t.manual)return;const c=categorise(t.desc);if(c!=="Uncategorised"&&c!==t.cat){t.cat=c;n++;}});
   save();renderAll();toast(`Re-categorised ${n} transaction${n!==1?"s":""}.`);};
 $("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();if(!c||S.categories.includes(c))return;
