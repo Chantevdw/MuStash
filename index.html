@@ -207,6 +207,17 @@
   .ruleform label{display:block;margin:0 0 6px}
   .ruleform input,.ruleform select,.ruleform button.primary{display:block;width:100%;box-sizing:border-box;margin-bottom:14px}
   .ruleform button.primary{margin-bottom:0}
+  .catform .twocol{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cathelp{margin:16px 0 4px;font-size:14px}
+  .cathelp summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+  .cathelp .sub{margin-top:6px}
+  .catrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .catrow .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  .catrow .chipcat{white-space:normal;text-align:left}
+  .catrow .cnt{font-size:12px;color:var(--ink-faint);padding-left:4px}
+  .catrow select{width:auto;flex:none;padding:6px 26px 6px 10px;font-size:14px;min-height:38px}
+  .catrow button.ghost{flex:none;min-width:38px;min-height:38px;padding:0}
+  .catrow .lockic{flex:none;width:82px;text-align:center}
   .rule-hint{font-size:13px;color:var(--ink-soft);margin-top:10px;min-height:1em}
   #rule-search{width:100%;box-sizing:border-box;margin-bottom:6px}
   .rulerow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -462,18 +473,23 @@
     <div class="card pad" id="lock-card" style="margin-bottom:14px"></div>
     <div class="split">
       <div class="card pad">
-        <h3 style="margin-bottom:10px">Categories</h3>
-        <div class="row" style="margin-bottom:6px">
-          <input type="text" id="cat-new" placeholder="New category name" class="grow">
+        <h3 style="margin-bottom:12px">Categories</h3>
+        <div class="ruleform catform">
+          <label for="cat-new">New category name</label>
+          <input type="text" id="cat-new" placeholder="e.g. Pets" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+          <div class="twocol">
+            <div><label for="cat-new-group">Group</label><select id="cat-new-group"></select></div>
+            <div><label for="cat-new-class">Type</label><select id="cat-new-class">
+              <option value="need">Need</option><option value="want" selected>Want</option>
+              <option value="save">Save</option><option value="transfer">Transfer</option>
+            </select></div>
+          </div>
+          <button id="cat-add" class="primary">Add category</button>
         </div>
-        <div class="row" style="margin-bottom:14px">
-          <select id="cat-new-group" class="grow"></select>
-          <select id="cat-new-class">
-            <option value="need">Need</option><option value="want" selected>Want</option>
-            <option value="save">Save</option><option value="transfer">Transfer</option>
-          </select>
-          <button id="cat-add" class="primary">Add</button>
-        </div>
+        <details class="cathelp">
+          <summary>How categories work</summary>
+          <div class="sub">Each category is a <b>Need</b>, <b>Want</b> or <b>Save</b>; the Coach uses this for its 50/30/20 check. Use <b>Transfer</b> for money moving between your own or each other's accounts: it is left out of all totals so nothing is counted twice. Tap <b>✎</b> to rename a category or group, move it to another group, or merge it into another category. Renaming updates every transaction, rule and budget that uses it. 🔒 categories are needed by the app and can't be removed.</div>
+        </details>
         <div id="cat-list"></div>
       </div>
       <div class="card pad">
@@ -1243,18 +1259,19 @@ function renderSettings(){
       <button class="primary cat-edit-save" data-c="${esc(c)}">Save</button><button class="ghost cat-edit-cancel">Cancel</button>
       <div class="hint" style="flex-basis:100%;margin:0">${txCount(c)} transaction${txCount(c)!==1?"s":""} use this. Renaming updates them all, plus rules and budgets. Use another category's exact name to merge the two.</div></div>`;
     const locked=PROTECTED_CATS.includes(c);
-    return `<div class="ruleitem">
-    <span class="chipcat" style="background:${catColor(c)}">${esc(c)}</span><span class="ctl">
-    <select class="classsel" data-c="${esc(c)}">
+    const n=txCount(c);
+    return `<div class="catrow">
+    <span class="nm"><span class="chipcat" style="background:${catColor(c)}">${esc(c)}</span><span class="cnt">${n} transaction${n!==1?"s":""}</span></span>
+    <select class="classsel" data-c="${esc(c)}" aria-label="Type of ${esc(c)}">
       <option value="need">Need</option><option value="want">Want</option>
       <option value="save">Save</option><option value="transfer">Transfer</option><option value="income">Income</option></select>
-    ${locked?`<span class="muted" title="The app uses this category by name" style="padding:0 10px">🔒</span>`:
-      `<button class="ghost cat-edit" data-c="${esc(c)}" title="Rename, merge or move to another group">✎</button><button class="ghost del" data-c="${esc(c)}" title="Delete">✕</button>`}</span></div>`;};
+    ${locked?`<span class="muted lockic" title="The app uses this category by name">🔒</span>`:
+      `<button class="ghost cat-edit" data-c="${esc(c)}" title="Rename, merge or move to another group" aria-label="Edit ${esc(c)}">✎</button><button class="ghost del" data-c="${esc(c)}" title="Delete" aria-label="Delete ${esc(c)}">✕</button>`}</div>`;};
   const groupHdr=g=>editGroup===g
     ?`<div class="ruleitem" style="flex-wrap:wrap"><input type="text" class="grow group-edit-name" value="${esc(g)}" style="min-width:160px">
         <button class="primary group-edit-save" data-g="${esc(g)}">Save</button><button class="ghost group-edit-cancel">Cancel</button></div>`
     :`<div class="grouphdr">${esc(g)} <button class="ghost group-edit" data-g="${esc(g)}" title="Rename this group" style="padding:4px 12px;min-height:38px;vertical-align:middle">✎</button></div>`;
-  let html=`<div class="sub" style="margin-bottom:10px">Grouped for clarity. Tag each as Need / Want / Save (powers the Coach's 50/30/20). Use <b>Transfer</b> for money moving between your own or each other's accounts, which is left out of all totals so nothing double-counts. Tap <b>✎</b> to rename a category or group, move it, or merge it into another. Renaming updates every existing transaction, rule and budget.</div>`;
+  let html="";
   for(const g of groupList()){const cs=S.categories.filter(c=>groupOf(c)===g);if(!cs.length)continue;
     html+=groupHdr(g)+cs.map(catRow).join("");}
   const list=$("#cat-list");list.innerHTML=html;
@@ -1823,9 +1840,12 @@ $("#rule-add").onclick=()=>{const kw=$("#rule-kw").value.trim();const cat=$("#ru
 $("#rule-search").addEventListener("input",renderRules);
 $("#rule-recat").onclick=()=>{let n=0;S.transactions.forEach(t=>{if(t.manual)return;const c=categorise(t.desc);if(c!=="Uncategorised"&&c!==t.cat){t.cat=c;n++;}});
   save();renderAll();toast(`Re-categorised ${n} transaction${n!==1?"s":""}.`);};
-$("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();if(!c||S.categories.includes(c))return;
+$("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();
+  if(!c){toast("Type a name for the category first.");$("#cat-new").focus();return;}
+  const same=S.categories.find(x=>x.toLowerCase()===c.toLowerCase());
+  if(same){toast(`You already have "${same}".`);return;}
   S.categories.push(c);S.catGroup[c]=$("#cat-new-group").value||"Other";S.catClass[c]=$("#cat-new-class").value||"want";
-  $("#cat-new").value="";save();renderAll();toast("Category added");};
+  $("#cat-new").value="";save();renderAll();toast(`Saved ✓ "${c}" added to ${S.catGroup[c]}`);};
 $("#owner-add").onclick=()=>{const o=$("#owner-new").value.trim();if(!o||S.owners.includes(o))return;
   S.owners.push(o);$("#owner-new").value="";save();renderAll();};
 $("#backup").onclick=()=>{const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
