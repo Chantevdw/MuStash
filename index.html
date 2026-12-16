@@ -247,7 +247,11 @@
     padding:4px 10px;font-size:13px;font-weight:600;min-height:32px;text-align:center;text-align-last:center;color:var(--ink);width:auto}
   .catrow button.ghost{flex:none;min-width:36px;min-height:36px;padding:0}
   .catrow .lockic{flex:none;width:38px;text-align:center}
-  .rule-hint{font-size:13px;color:var(--ink-soft);margin-top:10px;min-height:1em}
+  .rule-hint{font-size:13px;color:var(--ink-soft);margin:-4px 0 12px;min-height:1em}
+  .ruleform label.rule-apply{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:15px;color:var(--ink);cursor:pointer}
+  .ruleform label.rule-apply input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent)}
+  .ruleform button.applyall{display:block;width:100%;box-sizing:border-box;margin-top:10px;min-height:46px;font-weight:600;
+    background:var(--surface);color:var(--accent);border:1.5px solid var(--accent)}
   #rule-search{width:100%;box-sizing:border-box;margin-bottom:6px}
   .rulerow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
   .rulerow .rl{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
@@ -475,15 +479,16 @@
       <input type="text" id="rule-kw" placeholder="e.g. WOOLWORTHS" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
       <label for="rule-cat">set the category to</label>
       <select id="rule-cat"></select>
-      <button id="rule-add" class="primary">Add rule</button>
+      <label class="rule-apply"><input type="checkbox" id="rule-apply" checked> Also sort my existing transactions</label>
       <div class="rule-hint" id="rule-hint"></div>
+      <button id="rule-add" class="primary">Add rule</button>
+      <button id="rule-recat" class="applyall">Apply all rules to my transactions</button>
+      <div class="sub" style="font-size:13px;margin-top:8px">New imports are sorted by your rules automatically. Neither button changes a category you picked yourself.</div>
     </div>
     <div class="card pad mt">
       <div class="between" style="margin-bottom:10px;gap:10px;flex-wrap:wrap">
         <h3>Your rules <span class="muted" id="rule-count" style="font-weight:400"></span></h3>
-        <button id="rule-recat" class="ghost small">Apply rules to existing transactions</button>
       </div>
-      <div class="sub" style="margin:-2px 0 12px;font-size:13px">New imports are sorted by your rules automatically. <b>Apply rules to existing transactions</b> sorts the ones already in the app; it never changes a category you picked yourself.</div>
       <input type="search" id="rule-search" placeholder="Search rules or categories…" autocomplete="off" autocorrect="off" spellcheck="false">
       <div id="rules-list"></div>
     </div>
@@ -1885,7 +1890,7 @@ function ruleHint(){const kw=$("#rule-kw").value.trim(),h=$("#rule-hint");
   if(!kw){h.textContent="";return;}
   const dup=S.rules.find(r=>(r.kw||"").toUpperCase()===kw.toUpperCase());
   if(dup){h.textContent=`You already have this keyword → ${dup.cat}. Adding it again replaces that.`;return;}
-  const n=ruleMatches(kw).length;h.textContent=n?`Matches ${n} uncategorised transaction${n!==1?"s":""}.`:"No uncategorised transactions match yet.";}
+  const n=ruleMatches(kw).length;h.textContent=n?`${n} uncategorised transaction${n!==1?"s":""} match.`:"No uncategorised transactions in the app match yet.";}
 $("#rule-kw").addEventListener("input",ruleHint);
 $("#rule-add").onclick=()=>{const kw=$("#rule-kw").value.trim();const cat=$("#rule-cat").value;
   if(!kw){toast("Type a keyword first.");$("#rule-kw").focus();return;}
@@ -1893,11 +1898,12 @@ $("#rule-add").onclick=()=>{const kw=$("#rule-kw").value.trim();const cat=$("#ru
   S.rules.unshift({kw,cat});$("#rule-kw").value="";$("#rule-search").value="";save();renderRules();ruleHint();
   const m=ruleMatches(kw);
   if(!m.length){toast(`Saved ✓ Rule "${kw}" → ${cat}`);return;}
-  toast(`Saved ✓ Rule "${kw}" → ${cat}. ${m.length} uncategorised match.`,"Apply now",()=>{
-    m.forEach(t=>{t.cat=cat;});save();renderAll();toast(`${m.length} transaction${m.length!==1?"s":""} set to ${cat}`);});};
+  const apply=()=>{m.forEach(t=>{t.cat=cat;});save();renderAll();};
+  if($("#rule-apply").checked){apply();toast(`Saved ✓ Rule added and ${m.length} transaction${m.length!==1?"s":""} set to ${cat}`);return;}
+  toast(`Saved ✓ Rule "${kw}" → ${cat}. ${m.length} uncategorised match.`,"Apply now",()=>{apply();toast(`${m.length} transaction${m.length!==1?"s":""} set to ${cat}`);});};
 $("#rule-search").addEventListener("input",renderRules);
 $("#rule-recat").onclick=()=>{let n=0;S.transactions.forEach(t=>{if(t.manual)return;const c=categorise(t.desc);if(c!=="Uncategorised"&&c!==t.cat){t.cat=c;n++;}});
-  save();renderAll();toast(`Re-categorised ${n} transaction${n!==1?"s":""}.`);};
+  save();renderAll();toast(n?`Saved ✓ Rules applied: ${n} transaction${n!==1?"s":""} sorted.`:"All done: nothing new for your rules to sort.");};
 $("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();
   if(!c){toast("Type a name for the category first.");$("#cat-new").focus();return;}
   const same=S.categories.find(x=>x.toLowerCase()===c.toLowerCase());
