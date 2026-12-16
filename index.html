@@ -189,7 +189,10 @@
   .txi-full{font-size:14px;overflow-wrap:anywhere}
   .txi-details label{display:flex;flex-direction:column;gap:4px;font-size:13px}
   .txi-details input[type=date]{max-width:220px}
-  .txi-actions{display:flex;flex-wrap:wrap;gap:10px}
+  .txi-actions{display:flex;flex-direction:column;gap:10px}
+  .txi-actions button{width:100%;min-height:46px;font-weight:600}
+  .txi-actions .mkrule{background:var(--accent);border-color:var(--accent);color:#fff}
+  .txi-actions .del{background:var(--surface)}
   @media (min-width:760px){.txi .catsel{max-width:360px}}
   .txhead{display:none}
   .txrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
@@ -1197,7 +1200,7 @@ function renderTransactions(){
         <div class="txi-full"><span class="muted">Full description</span><br>${esc(t.desc)}</div>
         <label>Date<input type="date" class="tdate mono" data-id="${t.id}" value="${/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:""}"></label>
         <div class="txi-actions">
-          <button class="ghost mkrule" data-id="${t.id}">Make a rule for this shop</button>
+          <button class="mkrule" data-id="${t.id}">＋ Make a rule for this shop</button>
           <button class="danger del" data-id="${t.id}">Delete</button>
         </div></div>`:""}
     </div>`;}).join("")}
