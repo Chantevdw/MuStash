@@ -215,7 +215,8 @@
 
   .toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);
     padding:12px 18px;border-radius:10px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:var(--shadow);max-width:90vw;text-align:center}
-  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+  .toast-btn{margin-left:12px;background:var(--bg);color:var(--ink);border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
 
   /* ---------- desktop enhancements ---------- */
   /* ---- phones ---- */
@@ -354,7 +355,7 @@
   <!-- TRANSACTIONS -->
   <section class="view" id="view-transactions">
     <h2 class="title">Transactions</h2>
-    <div class="sub" style="margin-bottom:14px">Tap any category to change it. Changes save automatically.</div>
+    <div class="sub" style="margin-bottom:14px">Tap any category to change it. Each change saves straight away.</div>
     <div class="filters">
       <input type="text" id="tx-search" placeholder="Search description…">
       <select id="tx-month"></select>
@@ -671,7 +672,12 @@ function save(){
 const $=s=>document.querySelector(s);
 const ZAR=n=>"R "+Math.abs(n).toLocaleString("en-ZA",{minimumFractionDigits:2,maximumFractionDigits:2});
 const ZARsigned=n=>(n<0?"-R ":"R ")+Math.abs(n).toLocaleString("en-ZA",{minimumFractionDigits:2,maximumFractionDigits:2});
-function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),2200);}
+function toast(m,btnText,onBtn){const t=$("#toast");t.textContent=m;
+  if(btnText){const b=document.createElement("button");b.className="toast-btn";b.textContent=btnText;
+    b.onclick=()=>{t.classList.remove("show");onBtn();};t.appendChild(b);}
+  t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),btnText?7000:2200);}
+// Two descriptions are the same shop when they match once numbers and punctuation are ignored (dates, card digits, references).
+const shopKey=d=>(d||"").toUpperCase().replace(/[^A-Z]+/g," ").trim();
 function catColor(cat){const i=Math.max(0,S.categories.indexOf(cat));return`var(--cat${i%10})`;}
 function monthKey(d){return d.slice(0,7);}
 function monthLabel(k){if(k==="all")return"All months";const[y,m]=k.split("-");
@@ -1132,7 +1138,13 @@ function renderTransactions(){
   body.querySelectorAll(".tdate").forEach(inp=>inp.onchange=()=>{
     const t=S.transactions.find(x=>x.id===inp.dataset.id);if(t&&inp.value){t.date=inp.value;save();renderAll();toast("Date updated");}});
   body.querySelectorAll(".catsel").forEach(s=>s.onchange=()=>{
-    const t=S.transactions.find(x=>x.id===s.dataset.id);if(t){t.cat=s.value;save();toast("Category updated");}});
+    const t=S.transactions.find(x=>x.id===s.dataset.id);if(!t)return;
+    t.cat=s.value;t.manual=true;save();
+    // the same shop usually appears in other months too: offer to set those in one tap
+    const key=shopKey(t.desc),same=S.transactions.filter(x=>x.id!==t.id&&!x.manual&&x.cat!==t.cat&&shopKey(x.desc)===key);
+    if(!same.length){toast("Saved ✓ "+t.cat);return;}
+    toast(`Saved ✓ ${t.cat}. ${same.length} more from this shop.`,`Set ${same.length===1?"it":"all "+same.length}`,()=>{
+      same.forEach(x=>{x.cat=t.cat;x.manual=true;});save();renderAll();toast(`Saved ✓ ${same.length+1} transactions set to ${t.cat}`);});});
   body.querySelectorAll(".del").forEach(b=>b.onclick=()=>{
     S.transactions=S.transactions.filter(x=>x.id!==b.dataset.id);save();renderAll();toast("Deleted");});
 }
@@ -1770,7 +1782,7 @@ const drop=$("#drop");
 drop.addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
 $("#rule-add").onclick=()=>{const kw=$("#rule-kw").value.trim();const cat=$("#rule-cat").value;
   if(!kw)return;S.rules.unshift({kw,cat});$("#rule-kw").value="";save();renderRules();toast("Rule added");};
-$("#rule-recat").onclick=()=>{let n=0;S.transactions.forEach(t=>{const c=categorise(t.desc);if(c!==t.cat){t.cat=c;n++;}});
+$("#rule-recat").onclick=()=>{let n=0;S.transactions.forEach(t=>{if(t.manual)return;const c=categorise(t.desc);if(c!=="Uncategorised"&&c!==t.cat){t.cat=c;n++;}});
   save();renderAll();toast(`Re-categorised ${n} transaction${n!==1?"s":""}.`);};
 $("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();if(!c||S.categories.includes(c))return;
   S.categories.push(c);S.catGroup[c]=$("#cat-new-group").value||"Other";S.catClass[c]=$("#cat-new-class").value||"want";
