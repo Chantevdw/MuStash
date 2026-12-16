@@ -84,6 +84,7 @@
   .bottomnav button{flex:1 1 0;min-width:0;border:none;background:transparent;border-radius:0;min-height:60px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
     font-size:10.5px;letter-spacing:-.01em;color:var(--ink-faint);padding:7px 1px}
+  .bottomnav button[data-view="transactions"]{flex-grow:1.5}
   .bottomnav button .lb{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bottomnav button .ic{width:24px;height:24px;font-size:19px;line-height:24px;text-align:center;display:block}
   /* a custom icon (a white-on-transparent PNG in icons/) replaces the emoji and takes the tab's colour */
@@ -167,22 +168,25 @@
 
   .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
   .filters #tx-search{flex-basis:100%}
-  .filters select{flex:1;min-width:120px}
+  .filters select{flex:1;min-width:140px}
+  .filters #tx-cat{flex-basis:100%}
   .empty{text-align:center;padding:46px 18px;color:var(--ink-faint)}
   .empty .big{font-size:38px;margin-bottom:8px;opacity:.6}
 
   /* transactions as responsive rows/cards */
   .txlist{overflow:hidden}
   .txhead{display:none}
-  .txrow{display:grid;grid-template-columns:1fr 1fr auto;
+  .txrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
     grid-template-areas:"desc desc amt" "cat cat cat" "date owner del";
     gap:7px 10px;padding:14px;border-bottom:1px solid var(--line)}
   .txrow:last-child{border-bottom:none}
   .c-date{grid-area:date;font-size:12.5px;color:var(--ink-faint);align-self:center}
-  .c-desc{grid-area:desc;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .c-desc{grid-area:desc;font-weight:600;min-width:0;overflow-wrap:anywhere}
+  .c-date input{max-width:100%;box-sizing:border-box}
+  .c-cat{min-width:0}
   .c-owner{grid-area:owner;align-self:center}
   .c-cat{grid-area:cat}
-  .c-cat select{width:100%}
+  .c-cat select{width:100%;min-width:0;box-sizing:border-box}
   .c-amt{grid-area:amt;text-align:right;white-space:nowrap;font-weight:700;align-self:center}
   .c-del{grid-area:del;text-align:right;align-self:center}
   .ownertag{font-size:12px;padding:3px 9px;border-radius:20px;background:var(--surface-2);border:1px solid var(--line);white-space:nowrap}
@@ -207,14 +211,14 @@
   .ruleform label{display:block;margin:0 0 6px}
   .ruleform input,.ruleform select,.ruleform button.primary{display:block;width:100%;box-sizing:border-box;margin-bottom:14px}
   .ruleform button.primary{margin-bottom:0}
-  .catform .twocol{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .catform .twocol{display:block}
   .cathelp{margin:16px 0 4px;font-size:14px}
   .cathelp summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
   .cathelp .sub{margin-top:6px}
   .catrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
   .catrow .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
-  .catrow .chipcat{white-space:normal;text-align:left}
-  .catrow .cnt{font-size:12px;color:var(--ink-faint);padding-left:4px}
+  .catrow .chipcat{white-space:normal;text-align:left;overflow:visible;overflow-wrap:anywhere}
+  .catrow .cnt{font-size:12px;color:var(--ink-faint);padding-left:4px;white-space:nowrap}
   .catrow select{width:auto;flex:none;padding:6px 26px 6px 10px;font-size:14px;min-height:38px}
   .catrow button.ghost{flex:none;min-width:38px;min-height:38px;padding:0}
   .catrow .lockic{flex:none;width:82px;text-align:center}
@@ -406,7 +410,7 @@
     </div>
     <div class="row" style="margin-bottom:16px">
       <select id="fair-month" class="grow"></select>
-      <select id="fair-mode" class="grow">
+      <select id="fair-mode" class="grow" style="flex-basis:100%">
         <option value="income">Split shared costs by income</option>
         <option value="equal">Split shared costs equally</option>
         <option value="custom">Split shared costs by my own percentage</option>
