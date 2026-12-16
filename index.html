@@ -175,6 +175,22 @@
 
   /* transactions as responsive rows/cards */
   .txlist{overflow:hidden}
+  .txi{padding:12px 14px;border-bottom:1px solid var(--line)}
+  .txi:last-child{border-bottom:none}
+  .txi-main{cursor:pointer;-webkit-tap-highlight-color:transparent;margin-bottom:8px}
+  .txi-top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+  .txi-desc{font-weight:600;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+  .txi-top .amt{white-space:nowrap;font-weight:700;flex:none}
+  .txi-meta{font-size:13px;color:var(--ink-faint);margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center}
+  .txi-more{margin-left:auto;color:var(--accent);font-weight:600;white-space:nowrap}
+  .txi .catsel{width:100%;box-sizing:border-box}
+  .txi.open{background:var(--surface-2)}
+  .txi-details{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+  .txi-full{font-size:14px;overflow-wrap:anywhere}
+  .txi-details label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+  .txi-details input[type=date]{max-width:220px}
+  .txi-actions{display:flex;flex-wrap:wrap;gap:10px}
+  @media (min-width:760px){.txi .catsel{max-width:360px}}
   .txhead{display:none}
   .txrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
     grid-template-areas:"desc desc amt" "cat cat cat" "date owner del";
@@ -758,6 +774,7 @@ function num(s){if(s==null)return NaN;s=String(s).replace(/[R\s,]/g,"").replace(
 /* ---------- import flow ---------- */
 let pending=null;
 let _shownIds=[];
+const _openTx=new Set();   // transactions whose details are open
 function handleFile(file){
   const name=(file.name||"").toLowerCase();
   if(name.endsWith(".pdf")||file.type==="application/pdf"){handlePdf(file);return;}
@@ -1159,21 +1176,33 @@ function renderTransactions(){
   if(!S.transactions.length){body.innerHTML=emptyState("No transactions yet","Import a CSV bank statement to see your transactions here.","import","Go to Import");return;}
   const catOpts=c=>catOptGroups(c);
   _shownIds=tx.map(t=>t.id);
-  body.innerHTML=`<div class="sub" style="margin-bottom:10px">${tx.length} shown</div>
+  const shortDate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||"");if(!m)return d||"";
+    return +m[3]+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[2]-1]+" "+m[1];};
+  body.innerHTML=`<div class="sub" style="margin-bottom:10px">${tx.length} shown · tap a transaction for details</div>
   <div class="card txlist">
-    <div class="txhead">
-      <span class="c-date">Date</span><span class="c-desc">Description</span><span class="c-owner">Who</span>
-      <span class="c-cat">Category</span><span class="c-amt" style="text-align:right">Amount</span><span class="c-del"></span>
-    </div>
-    ${tx.map(t=>`<div class="txrow">
-      <span class="c-date"><input type="date" class="tdate mono" data-id="${t.id}" value="${/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:""}"></span>
-      <span class="c-desc" title="${esc(t.desc)}">${esc(t.desc)}</span>
-      <span class="c-owner"><span class="ownertag">${esc(t.owner)}</span></span>
-      <span class="c-cat"><select class="catsel" data-id="${t.id}">${catOpts(t.cat)}</select></span>
-      <span class="c-amt amt ${t.amt<0?'neg':'pos'}">${ZARsigned(t.amt)}</span>
-      <span class="c-del"><button class="ghost del" data-id="${t.id}" title="Delete">✕</button></span>
-    </div>`).join("")}
+    ${tx.map(t=>{const open=_openTx.has(t.id);return`<div class="txi${open?" open":""}" data-id="${t.id}">
+      <div class="txi-main" role="button" tabindex="0" aria-expanded="${open}" data-id="${t.id}">
+        <div class="txi-top"><span class="txi-desc">${esc(t.desc)}</span><span class="amt ${t.amt<0?'neg':'pos'}">${ZARsigned(t.amt)}</span></div>
+        <div class="txi-meta">${esc(shortDate(t.date))} · ${esc(t.owner)}${t.bank?" · "+esc(t.bank):""}<span class="txi-more">${open?"Hide details ▴":"Details ▾"}</span></div>
+      </div>
+      <select class="catsel" data-id="${t.id}" aria-label="Category">${catOpts(t.cat)}</select>
+      ${open?`<div class="txi-details">
+        <div class="txi-full"><span class="muted">Full description</span><br>${esc(t.desc)}</div>
+        <label>Date<input type="date" class="tdate mono" data-id="${t.id}" value="${/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:""}"></label>
+        <div class="txi-actions">
+          <button class="ghost mkrule" data-id="${t.id}">Make a rule for this shop</button>
+          <button class="danger del" data-id="${t.id}">Delete</button>
+        </div></div>`:""}
+    </div>`;}).join("")}
   </div>`;
+  body.querySelectorAll(".txi-main").forEach(el=>{const tog=()=>{const id=el.dataset.id;_openTx.has(id)?_openTx.delete(id):_openTx.add(id);
+      const y=el.getBoundingClientRect().top;renderTransactions();
+      const again=body.querySelector(`.txi-main[data-id="${CSS.escape(id)}"]`);if(again)window.scrollBy(0,again.getBoundingClientRect().top-y);};
+    el.onclick=tog;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tog();}};});
+  body.querySelectorAll(".mkrule").forEach(b=>b.onclick=()=>{const t=S.transactions.find(x=>x.id===b.dataset.id);if(!t)return;
+    switchView("rules");$("#rule-kw").value=(t.desc.split(/\d/)[0].replace(/[\s*#.,:;\/-]+$/,"").trim()||t.desc).toUpperCase();
+    if(t.cat&&t.cat!=="Uncategorised")$("#rule-cat").value=t.cat;
+    ruleHint();$("#rule-kw").focus();toast("Shorten the keyword to the shop's name, then tap Add rule.");});
   body.querySelectorAll(".tdate").forEach(inp=>inp.onchange=()=>{
     const t=S.transactions.find(x=>x.id===inp.dataset.id);if(t&&inp.value){t.date=inp.value;save();renderAll();toast("Date updated");}});
   body.querySelectorAll(".catsel").forEach(s=>s.onchange=()=>{
@@ -1185,7 +1214,9 @@ function renderTransactions(){
     toast(`Saved ✓ ${t.cat}. ${same.length} more from this shop.`,`Set ${same.length===1?"it":"all "+same.length}`,()=>{
       same.forEach(x=>{x.cat=t.cat;x.manual=true;});save();renderAll();toast(`Saved ✓ ${same.length+1} transactions set to ${t.cat}`);});});
   body.querySelectorAll(".del").forEach(b=>b.onclick=()=>{
-    S.transactions=S.transactions.filter(x=>x.id!==b.dataset.id);save();renderAll();toast("Deleted");});
+    const i=S.transactions.findIndex(x=>x.id===b.dataset.id);if(i<0)return;const t=S.transactions[i];
+    S.transactions.splice(i,1);_openTx.delete(t.id);save();renderAll();
+    toast("Deleted",`Undo`,()=>{S.transactions.splice(i,0,t);save();renderAll();toast("Restored");});});
 }
 
 /* ---------- rules ---------- */
