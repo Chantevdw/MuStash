@@ -577,7 +577,6 @@ const readMeta=()=>{try{return JSON.parse(localStorage.getItem(META_KEY)||"{}");
 const writeMeta=m=>{try{localStorage.setItem(META_KEY,JSON.stringify(Object.assign(readMeta(),m)));}catch(e){}};
 // [name, group, class]  — grouped taxonomy
 const CATS=[
-  ["Chanté","Personal","want"],["Jolene","Personal","want"],
   ["Food & Cleaning Supplies","Groceries","need"],["Toiletries & Hygiene","Groceries","need"],
   ["Loan / Rent","Home","need"],["Home Extras","Home","want"],["Home Maintenance","Home","need"],
   ["Rates & Taxes","Home","need"],["Electricity","Home","need"],["Water","Home","need"],["Levies","Home","need"],
@@ -649,9 +648,11 @@ const CAT_MIGRATE={
   "Savings & transfers":"Savings","Income":"Income","Fees & bank":"Bank Fees","Cash":"Uncategorised",
   "Internal transfer":"Internal Transfer","Other":"Uncategorised"
 };
-function fresh(){return{version:6,transactions:[],categories:DEFAULT_CATS.slice(),
-  rules:DEFAULT_RULES.map(r=>({kw:r[0],cat:r[1]})),owners:["Chanté","Jolene"],bankMaps:{},
-  budgets:{},catClass:{},catGroup:{},groups:null,coach:{emergencyFund:0,targetMonths:3},fair:{mode:"income",pct:50,shared:null},deleted:{},setMod:0};}
+// A new install starts with two people, each with their own category for personal spending; both can be renamed in Settings.
+const START_PEOPLE=["Me","Partner"];
+function fresh(){return{version:7,transactions:[],categories:START_PEOPLE.concat(DEFAULT_CATS),
+  rules:DEFAULT_RULES.map(r=>({kw:r[0],cat:r[1]})),owners:START_PEOPLE.slice(),bankMaps:{},
+  budgets:{},catClass:Object.fromEntries(START_PEOPLE.map(o=>[o,"want"])),catGroup:Object.fromEntries(START_PEOPLE.map(o=>[o,"Personal"])),groups:null,coach:{emergencyFund:0,targetMonths:3},fair:{mode:"income",pct:50,shared:null},deleted:{},setMod:0};}
 function getClass(cat){return S.catClass[cat]||DEFAULT_CLASS[cat]||"want";}
 // ---- change tracking, so two phones can sync ----
 // Every transaction carries a "mod" time, and deletions are remembered in S.deleted, so a merge can tell
@@ -686,6 +687,7 @@ function load(){let p=null;
   if((s.version||0)<3){repairDates(s);s.version=3;changed=true;}
   if((s.version||0)<5){addTransferRules(s);s.version=5;changed=true;}
   if((s.version||0)<6){addPartnerCategory(s);s.version=6;changed=true;}
+  if((s.version||0)<7){keepPersonCategories(s);s.version=7;changed=true;}
   if(changed)try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}
   return s;}
 // v4: add the credit-card transfer rules (first, so they win) and re-sort anything still Uncategorised.
@@ -696,6 +698,11 @@ function addTransferRules(s){
     if(t.cat!=="Uncategorised")continue;
     const d=(t.desc||"").toUpperCase(),hit=s.rules.find(r=>r.kw&&d.includes(r.kw.toUpperCase()));
     if(hit)t.cat=hit.cat;}
+}
+// v7: people's own categories (one per person, in Personal) are no longer built in, so record their group and type in the data
+function keepPersonCategories(s){
+  if(!s.catGroup)s.catGroup={};if(!s.catClass)s.catClass={};
+  for(const o of s.owners||[])if((s.categories||[]).includes(o)&&!s.catGroup[o]){s.catGroup[o]="Personal";if(!s.catClass[o])s.catClass[o]="want";}
 }
 // v6: the Fair share tab needs a category for money you send each other, and its settings.
 function addPartnerCategory(s){
@@ -713,10 +720,6 @@ function migrate(s,p){
   const nb={};for(const[c,v]of Object.entries(p.budgets||{}))nb[mapCat(c)]=v;s.budgets=nb;
   s.categories=DEFAULT_CATS.concat([...custom]);
   s.catClass={};
-  if(JSON.stringify(p.owners||["Chante","Partner"])===JSON.stringify(["Chante","Partner"])){
-    s.owners=["Chanté","Jolene"];
-    (s.transactions||[]).forEach(t=>{if(t.owner==="Chante")t.owner="Chanté";else if(t.owner==="Partner")t.owner="Jolene";});
-  }
   s.rules=(p.rules||[]).map(r=>({kw:r.kw,cat:mapCat(r.cat)}));
   const have=new Set(s.rules.map(r=>(r.kw||"").toUpperCase()));
   DEFAULT_RULES.forEach(([kw,cat])=>{if(!have.has(kw.toUpperCase()))s.rules.push({kw,cat});});
@@ -1332,11 +1335,21 @@ function renderSettings(){
   list.querySelectorAll(".group-edit-cancel").forEach(b=>b.onclick=()=>{editGroup=null;renderSettings();});
   list.querySelectorAll(".group-edit-save").forEach(b=>b.onclick=()=>{
     if(renameGroup(b.dataset.g,b.closest(".ruleitem").querySelector(".group-edit-name").value)){editGroup=null;renderAll();}});
-  $("#owner-list").innerHTML=S.owners.map(o=>`<div class="ruleitem">
-    <span>${esc(o)}</span><span class="grow"></span>
-    <button class="ghost del" data-o="${esc(o)}">✕</button></div>`).join("");
-  $("#owner-list").querySelectorAll(".del").forEach(b=>b.onclick=()=>{
-    if(S.owners.length<=1)return;S.owners=S.owners.filter(x=>x!==b.dataset.o);save();renderAll();});
+  const ownerCount=o=>S.transactions.filter(t=>t.owner===o).length;
+  $("#owner-list").innerHTML=S.owners.map(o=>editOwner===o?`<div class="ruleitem catedit">
+      <label>Name<input type="text" class="owner-edit-name" value="${esc(o)}" autocapitalize="words"></label>
+      <div class="hint" style="margin:0">Renaming updates their <b>${ownerCount(o)}</b> transaction${ownerCount(o)!==1?"s":""}${S.categories.includes(o)?" and their own category":""}.</div>
+      <div class="catedit-btns"><button class="primary owner-edit-save" data-o="${esc(o)}">Save</button><button class="ghost owner-edit-cancel">Cancel</button>
+        <span class="grow"></span>${S.owners.length>1?`<button class="danger owner-del" data-o="${esc(o)}">Remove</button>`:""}</div></div>`
+    :`<div class="catrow"><span class="nm"><span class="nmt">${esc(o)}</span></span><span class="muted" style="font-size:13px;white-space:nowrap">${ownerCount(o)} transaction${ownerCount(o)!==1?"s":""}</span>
+      <button class="ghost owner-edit" data-o="${esc(o)}" aria-label="Rename or remove ${esc(o)}">✎</button></div>`).join("");
+  const ol=$("#owner-list");
+  ol.querySelectorAll(".owner-edit").forEach(b=>b.onclick=()=>{editOwner=b.dataset.o;renderSettings();});
+  ol.querySelectorAll(".owner-edit-cancel").forEach(b=>b.onclick=()=>{editOwner=null;renderSettings();});
+  ol.querySelectorAll(".owner-edit-save").forEach(b=>b.onclick=()=>{if(renameOwner(b.dataset.o,b.closest(".catedit").querySelector(".owner-edit-name").value)){editOwner=null;renderAll();}});
+  ol.querySelectorAll(".owner-del").forEach(b=>b.onclick=()=>{const o=b.dataset.o,n=ownerCount(o);
+    if(!confirm(`Remove ${o} from People?`+(n?`\n\nTheir ${n} transaction${n!==1?"s":""} stay in the app under the name "${o}".`:"")))return;
+    S.owners=S.owners.filter(x=>x!==o);editOwner=null;save();renderAll();toast(`${o} removed`);});
   const undo=$("#restore-undo");if(undo)undo.style.display=hasRestoreUndo()?"":"none";
   $("#txcount").textContent=`You have ${S.transactions.length} transaction${S.transactions.length!==1?"s":""} stored.`;
 }
@@ -1891,8 +1904,27 @@ $("#cat-add").onclick=()=>{const c=$("#cat-new").value.trim();
   if(same){toast(`You already have "${same}".`);return;}
   S.categories.push(c);S.catGroup[c]=$("#cat-new-group").value||"Other";S.catClass[c]=$("#cat-new-class").value||"want";
   $("#cat-new").value="";save();renderAll();toast(`Saved ✓ "${c}" added to ${S.catGroup[c]}`);};
-$("#owner-add").onclick=()=>{const o=$("#owner-new").value.trim();if(!o||S.owners.includes(o))return;
-  S.owners.push(o);$("#owner-new").value="";save();renderAll();};
+$("#owner-add").onclick=()=>{const o=$("#owner-new").value.trim();
+  if(!o){toast("Type a name first.");return;}
+  if(S.owners.some(x=>x.toLowerCase()===o.toLowerCase())){toast(`${o} is already in People.`);return;}
+  S.owners.push(o);
+  // everyone gets their own category for personal spending, like the people already set up
+  if(!S.categories.includes(o)){S.categories.push(o);S.catGroup[o]="Personal";S.catClass[o]="want";}
+  $("#owner-new").value="";save();renderAll();toast(`Saved ✓ ${o} added, with their own category`);};
+let editOwner=null;
+// Rename a person everywhere: People, their transactions, their own category and the fair-share settings.
+function renameOwner(old,name){
+  name=(name||"").trim();
+  if(!name){toast("Give them a name.");return false;}
+  if(name===old)return true;
+  if(S.owners.some(x=>x!==old&&x.toLowerCase()===name.toLowerCase())){toast(`${name} is already in People.`);return false;}
+  if(name==="Joint"){toast(`"Joint" is used for shared accounts. Choose another name.`);return false;}
+  let n=0;S.transactions.forEach(t=>{if(t.owner===old){t.owner=name;n++;}});
+  S.owners=S.owners.map(x=>x===old?name:x);
+  for(const m of Object.values(S.bankMaps||{}))if(m&&m.owner===old)m.owner=name;
+  if(S.categories.includes(old)&&!S.categories.includes(name)&&!PROTECTED_CATS.includes(old))applyCategoryEdit(old,name,groupOf(old));
+  save();toast(`Renamed to ${name}. Updated ${n} transaction${n!==1?"s":""}.`);return true;
+}
 $("#backup").onclick=()=>{const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="mustash-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
@@ -1918,7 +1950,7 @@ $("#restore-input").onchange=e=>{const f=e.target.files[0];if(!f)return;const rd
       (fewer?"\nWARNING: the backup has FEWER custom categories or rules than the app has now. Restoring it will remove them.\n":"")+
       "\nYour current data is kept first, so you can undo this in Settings."))return;
     try{localStorage.setItem(BEFORE_KEY,JSON.stringify(S));}catch(err){}
-    S=Object.assign(fresh(),p);if((S.version||0)<5)addTransferRules(S);if((S.version||0)<6)addPartnerCategory(S);S.version=6;
+    S=Object.assign(fresh(),p);if((S.version||0)<5)addTransferRules(S);if((S.version||0)<6)addPartnerCategory(S);if((S.version||0)<7)keepPersonCategories(S);S.version=7;
     afterRestore();toast("Restored: "+describe(summarise(S))+".");
   };rd.readAsText(f);e.target.value="";};
 $("#restore-undo").onclick=()=>{
